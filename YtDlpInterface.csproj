@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>YtDlpInterface</RootNamespace>
     <AssemblyName>DownloadEverything</AssemblyName>
-    <Version>1.5.0</Version>
+    <Version>1.6.0</Version>
     <Product>Download Everything</Product>
     <AssemblyTitle>Download Everything</AssemblyTitle>
     <Description>Interface graphique pour yt-dlp, avec ffmpeg et Deno embarqués</Description>
@@ -32,6 +32,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- L'icône, aussi lue par la fenêtre pour le logo de la plaque (Logo.cs). -->
+    <Resource Include="icone.ico" />
     <!-- Les programmes embarqués (yt-dlp, ffmpeg, Deno) voyagent dans un assemblage à part, voir Charge\Charge.csproj. -->
     <ProjectReference Include="Charge\Charge.csproj" />
     <!-- Le sous-dossier Charge est un projet à lui seul, ses fichiers ne font pas partie de celui-ci. -->
@@ -48,6 +50,11 @@
     <EmbeddedResource Include="pays\pays-ip.bin.gz" LogicalName="pays-ip.bin.gz" WithCulture="false" Condition="Exists('pays\pays-ip.bin.gz')" />
     <None Remove="Charge\**" />
     <Page Remove="Charge\**" />
+    <!-- Les tests ont leur propre projet dans tests\, qui reprend les fichiers du moteur par lien. -->
+    <Compile Remove="tests\**" />
+    <None Remove="tests\**" />
+    <EmbeddedResource Remove="tests\**" />
+    <Page Remove="tests\**" />
   </ItemGroup>
 
 </Project>

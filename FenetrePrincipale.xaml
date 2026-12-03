@@ -417,8 +417,14 @@
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
-                    <TextBlock Text="DOWNLOAD EVERYTHING" FontFamily="Bahnschrift" FontStretch="SemiCondensed" FontWeight="SemiBold"
-                               FontSize="15" VerticalAlignment="Center" TextWrapping="NoWrap" Grid.ColumnSpan="2"/>
+                    <!-- Le logo, comme sur les autres outils de la famille. Chargé par le code (Logo.Charger) dans sa taille
+                         la plus fine : laissé à WPF, il prendrait l'image de 16 px de l'icône et l'agrandirait. -->
+                    <StackPanel Orientation="Horizontal" Grid.ColumnSpan="2" VerticalAlignment="Center">
+                        <Image x:Name="LogoPlaque" Width="24" Height="24" Margin="0,0,10,0" VerticalAlignment="Center"
+                               RenderOptions.BitmapScalingMode="HighQuality"/>
+                        <TextBlock Text="DOWNLOAD EVERYTHING" FontFamily="Bahnschrift" FontStretch="SemiCondensed" FontWeight="SemiBold"
+                                   FontSize="15" VerticalAlignment="Center" TextWrapping="NoWrap"/>
+                    </StackPanel>
                     <!-- Les trois vues de la fenêtre. L'audio d'abord, c'est sur elle que l'application s'ouvre. La vidéo a ses
                          propres réglages, et un torrent se suit autrement qu'un téléchargement, il a aussi la sienne. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="176,0,0,0" VerticalAlignment="Center">
@@ -513,7 +519,7 @@
                             <TextBox x:Name="ChampAdresse" Style="{StaticResource ChampNu}" Margin="12,0,8,0"
                                      AutomationProperties.Name="Adresse de la vidéo"/>
                             <!-- Texte d'exemple, visible tant que le champ est vide -->
-                            <TextBlock Text="Une ou plusieurs adresses à coller ici (vidéo, playlist, lien Spotify)" IsHitTestVisible="False" Margin="14,0,0,0"
+                            <TextBlock Text="Adresses à coller (vidéo, playlist, Spotify), ou mots à chercher" IsHitTestVisible="False" Margin="14,0,0,0"
                                        VerticalAlignment="Center" Foreground="{StaticResource TexteEtiquette}">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock">
@@ -592,6 +598,55 @@
                             <CheckBox x:Name="ChoixNiveau" Grid.Column="4" Grid.ColumnSpan="2" Style="{StaticResource Case}" HorizontalAlignment="Left" VerticalAlignment="Center"
                                       Content="Niveau égalisé pour les sets"
                                       ToolTip="Ramène chaque morceau vers −9 LUFS, le niveau des morceaux de club, pour les enchaîner sans retoucher le gain. Le son n'est pas réencodé et sa dynamique ne change pas. Un morceau trop calme pour être monté sans saturer est laissé tel quel. Avec MP3, FLAC, WAV, AIFF ou ALAC."/>
+                        </Grid>
+                    </Border>
+
+                    <!-- SOUS-TITRES. Propre à la vue vidéo, avec à droite le retrait des passages sponsorisés (version 1.6). -->
+                    <Border x:Name="LigneSousTitres" Style="{StaticResource LigneDeGroupe}" Visibility="Collapsed">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="112"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Etiquette}" Text="SOUS-TITRES"/>
+                            <ComboBox x:Name="ChoixSousTitres" Grid.Column="2" AutomationProperties.Name="Sous-titres"
+                                      ToolTip="Ceux écrits par l'auteur de la vidéo, à défaut ceux de la reconnaissance vocale de YouTube. Dans le fichier en MP4, MKV, MOV et WebM, à côté en SRT sinon. Le lecteur les affiche à la demande."/>
+                            <CheckBox x:Name="ChoixSansPubs" Grid.Column="4" Grid.ColumnSpan="2" Style="{StaticResource Case}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                      Content="Sans les pubs intégrées"
+                                      ToolTip="Retire les passages sponsorisés, les autopromotions et les « abonnez-vous » que la communauté SponsorBlock a repérés. Le site SponsorBlock reçoit seulement le début de l'empreinte de l'identifiant de la vidéo."/>
+                        </Grid>
+                    </Border>
+
+                    <!-- EXTRAIT. Dans les deux vues : seule la partie voulue est téléchargée. À droite, en audio, le découpage
+                         par chapitres, pour un album ou un set mis en ligne d'un seul tenant. -->
+                    <Border x:Name="LigneExtrait" Style="{StaticResource LigneDeGroupe}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="112"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="24"/>
+                                <ColumnDefinition Width="84"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Style="{StaticResource Etiquette}" Text="EXTRAIT"/>
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="de" VerticalAlignment="Center" Foreground="{StaticResource TexteDoux}" Margin="0,0,8,0"/>
+                                <TextBox x:Name="ChampDebut" Style="{StaticResource ChampEncadre}" Width="84" MaxLength="12"
+                                         AutomationProperties.Name="Début de l'extrait"
+                                         ToolTip="Début de l'extrait : 1:30, ou 90 en secondes. Vide : depuis le début."/>
+                                <TextBlock Text="à" VerticalAlignment="Center" Foreground="{StaticResource TexteDoux}" Margin="10,0,8,0"/>
+                                <TextBox x:Name="ChampFin" Style="{StaticResource ChampEncadre}" Width="84" MaxLength="12"
+                                         AutomationProperties.Name="Fin de l'extrait"
+                                         ToolTip="Fin de l'extrait : 2:45, ou 165 en secondes. Vide : jusqu'à la fin. Les deux vides : tout."/>
+                            </StackPanel>
+                            <CheckBox x:Name="ChoixChapitres" Grid.Column="4" Grid.ColumnSpan="2" Style="{StaticResource Case}" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                      Content="Un fichier par chapitre"
+                                      ToolTip="Pour un album ou un set mis en ligne d'un seul tenant : un morceau par chapitre de la vidéo, numérotés dans un dossier à son nom. Une vidéo sans chapitres reste en un seul fichier."/>
                         </Grid>
                     </Border>
                 </StackPanel>

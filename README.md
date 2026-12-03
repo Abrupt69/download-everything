@@ -2,7 +2,7 @@
 
 Un lien, un clic, et le fichier est dans le dossier.
 
-![La fenêtre de Download Everything, deux morceaux téléchargés](docs/fenetre.png)
+![La fenêtre de Download Everything, vue vidéo, avec sous-titres, pubs retirées et un extrait](docs/fenetre.png)
 
 Download Everything télécharge des vidéos, de la musique, des images et des torrents depuis à peu près tout ce qu'on trouve sur Internet. C'est une fenêtre posée sur [yt-dlp](https://github.com/yt-dlp/yt-dlp) et quelques autres outils libres, pour ne plus avoir à taper de ligne de commande.
 
@@ -17,18 +17,25 @@ Au premier lancement, Windows affiche un écran d'avertissement, parce que le fi
 Pour Debian et Ubuntu, prendre le fichier `.deb` de la [dernière version](../../releases/latest), puis :
 
 ```
-sudo apt install ./download-everything_1.5.0_amd64.deb
+sudo apt install ./download-everything_1.6.0_amd64.deb
 ```
 
 L'application apparaît ensuite dans le menu.
 
 ## S'en servir
 
-1. Copier l'adresse de ce qu'on veut. Sous Windows, en revenant sur la fenêtre, elle est déjà dans le champ. On peut aussi la glisser dessus.
+1. Copier l'adresse de ce qu'on veut. Sous Windows, en revenant sur la fenêtre, elle est déjà dans le champ. On peut aussi la glisser dessus. Sans adresse, on peut aussi taper des mots, « daft punk one more time » : le premier résultat de YouTube est pris.
 2. Choisir sa vue avec les touches du haut, Audio, Vidéo ou Torrents. L'application s'ouvre sur Audio. La quatrième touche, Historique, retrouve ce qui a déjà été téléchargé.
 3. Cliquer Télécharger, juste à côté de l'adresse.
 
 Le reste se règle tout seul. Le son sort en MP3 et la vidéo en MP4, deux formats qui se lisent partout. Chaque vue ne montre que ses réglages, et retient les siens quand on passe de l'une à l'autre.
+
+Pour aller plus loin :
+
+- **Extrait.** « de 1:30 à 2:45 » ne télécharge que ce passage, coupé au point près. Le fichier s'appelle alors « Titre (extrait 1m30-2m45) ». Les deux cases se vident une fois l'extrait pris, pour que le téléchargement suivant ne soit pas coupé par mégarde. L'extrait vaut pour un lien seul.
+- **Un fichier par chapitre** (vue Audio). Pour un album ou un set mis en ligne d'un seul tenant : un morceau par chapitre de la vidéo, numérotés dans un dossier à son nom. Une vidéo sans chapitres reste en un seul fichier.
+- **Sous-titres** (vue Vidéo). En français, en anglais ou les deux : ceux de l'auteur, à défaut ceux de la reconnaissance vocale de YouTube. Ils sont dans le fichier en MP4, MKV, MOV et WebM, et à côté en SRT pour les autres formats. Le lecteur les affiche à la demande.
+- **Sans les pubs intégrées** (vue Vidéo). Les passages sponsorisés, les autopromotions et les « abonnez-vous » repérés par la communauté [SponsorBlock](https://sponsor.ajay.app) sont retirés de la vidéo.
 
 ## Ce que ça prend
 
@@ -102,7 +109,7 @@ L'application s'appuie sur [yt-dlp](https://github.com/yt-dlp/yt-dlp), [FFmpeg](
 
 Le pays des pairs d'un torrent vient d'une table embarquée, tirée de la base gratuite de DB-IP ([IP Geolocation by DB-IP](https://db-ip.com), licence CC BY 4.0). Elle se lit sur le poste, aucune adresse n'est envoyée nulle part.
 
-L'application n'envoie rien nulle part. À l'ouverture, elle regarde la page des versions de ce dépôt pour savoir s'il en existe une nouvelle et, une fois par jour, celles de ses outils. C'est tout.
+L'application n'envoie rien nulle part. À l'ouverture, elle regarde la page des versions de ce dépôt pour savoir s'il en existe une nouvelle et, une fois par jour, celles de ses outils. C'est tout. Une seule exception, si on coche « Sans les pubs intégrées » : SponsorBlock reçoit alors le début de l'empreinte de l'identifiant de chaque vidéo, jamais l'identifiant lui-même, ni rien sur vous.
 
 L'empreinte SHA-256 de chaque fichier publié est donnée dans les notes de sa version, pour qui veut la vérifier.
 
@@ -124,6 +131,8 @@ pwsh -File preparer-pays.ps1
 # 3. Publier l'exécutable unique
 dotnet publish YtDlpInterface.csproj -c Release -o publication
 ```
+
+Les tests (version 1.6) se lancent avec `dotnet test tests`. Une quarantaine vérifient les arguments donnés à yt-dlp, et quatre essais téléchargent pour de vrai une vidéo publique de 45 secondes à cinq chapitres (extrait, chapitres, sous-titres, recherche par mots). Ces quatre-là demandent Internet et les outils de l'application déjà installés sur le poste, et se terminent sans rien vérifier sinon.
 
 L'exécutable se trouve ensuite dans `publication\DownloadEverything.exe`.
 
@@ -155,6 +164,8 @@ L'application est écrite en C#, avec WPF pour Windows et Avalonia pour Linux. L
 | `MiseAJourDesOutils.cs` | mise à jour des outils embarqués |
 | `ChargeEmbarquee.cs`, `Charge/` | transport des outils dans l'exécutable |
 | `ArbreDeProcessus.cs` | arrêt propre des téléchargements |
+| `Logo.cs` | le logo de la plaque, dans la taille la plus nette de l'icône (Windows) |
+| `tests/` | les tests du moteur, `dotnet test tests` |
 | `linux/` | la version Linux, son dessin et son paquet `.deb` |
 
 ## Licence

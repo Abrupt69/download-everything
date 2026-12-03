@@ -19,7 +19,25 @@ internal sealed record Choix(string Libelle, string Valeur)
 /// <param name="QualiteDuSon">Débit du son quand il est converti (MP3, M4A, Opus…), au format de yt-dlp. « 0 » vise le meilleur.</param>
 internal sealed record Demande(
     string Adresse, bool AudioSeul, string Format, string Qualite, string Dossier, string PrefixeDeNom, string QualiteDuSon = "0",
-    string Egaliseur = "");
+    string Egaliseur = "")
+{
+    /// <summary>Début de l'extrait à prendre, null pour le début de la vidéo.</summary>
+    public TimeSpan? Debut { get; init; }
+
+    /// <summary>Fin de l'extrait à prendre, null pour la fin de la vidéo.</summary>
+    public TimeSpan? Fin { get; init; }
+
+    /// <summary>Langues des sous-titres, au format de <see cref="YtDlp.SousTitres"/>. Vide pour aucun. Vidéo seulement.</summary>
+    public string SousTitres { get; init; } = "";
+
+    /// <summary>Un fichier par chapitre (un album ou un set entier mis en ligne d'un seul tenant). Son seulement.</summary>
+    public bool Chapitres { get; init; }
+
+    /// <summary>Retirer les passages sponsorisés, les autopromotions et les « abonnez-vous », d'après SponsorBlock.</summary>
+    public bool SansPubs { get; init; }
+
+    public bool AUnExtrait => Debut is not null || Fin is not null;
+}
 
 /// <summary>Les programmes compagnons trouvés dans le dossier des outils, null quand ils manquent.</summary>
 internal sealed record Complements(string? Ffmpeg, string? Deno);
@@ -358,11 +376,167 @@ internal static class YtDlp
             arguments.AddRange(["--embed-thumbnail", "--convert-thumbnails", "jpg"]);
 
         if (tri.Count > 0) arguments.AddRange(["-S", string.Join(',', tri)]);
+        arguments.AddRange(Options(demande, complements));
 
         // Tout ce qui suit « -- » est lu comme une adresse, jamais comme une option.
         arguments.Add("--");
         arguments.Add(demande.Adresse);
         return arguments;
+    }
+
+    /// <summary>Les sous-titres proposés en vue vidéo. La valeur est la liste des langues demandées à yt-dlp.</summary>
+    public static readonly Choix[] SousTitres =
+    [
+        new("Aucun", ""),
+        new("Français", "fr"),
+        new("Anglais", "en"),
+        new("Français et anglais", "fr,en"),
+    ];
+
+    // Les variantes régionales de chaque langue. « fr » seul est aussi la traduction automatique que YouTube propose
+    // pour presque toutes les vidéos, quand personne n'a écrit de sous-titres.
+    private static readonly Dictionary<string, string> VariantesDeLangue = new()
+    {
+        ["fr"] = "fr,fr-FR,fr-CA",
+        ["en"] = "en,en-US,en-GB",
+    };
+
+    // Les conteneurs qui savent porter des sous-titres à l'intérieur du fichier. Ailleurs, ils arrivent à côté, en SRT.
+    private static bool PorteDesSousTitres(string format) => format is "mp4" or "mp4max" or "mkv" or "mov" or "webm";
+
+    /// <summary>
+    /// Les réglages de 2026 : extrait, sous-titres, chapitres, passages sponsorisés. Tous demandent ffmpeg, qui coupe,
+    /// intègre et découpe. Sans lui, ils sont ignorés plutôt que de faire échouer le téléchargement.
+    /// </summary>
+    private static List<string> Options(Demande demande, Complements complements)
+    {
+        var arguments = new List<string>();
+        if (complements.Ffmpeg is null) return arguments;
+
+        if (demande.AUnExtrait)
+        {
+            // Seule la partie voulue est téléchargée, pas toute la vidéo. La coupe est recalée au point demandé
+            // (réencodage des quelques instants autour). Sans cela l'extrait commence à l'image clé précédente, et pour
+            // le son de YouTube le début était même ignoré : 20 secondes au lieu de 10, mesuré le 03/12/2026.
+            arguments.AddRange(["--download-sections", $"*{Secondes(demande.Debut) ?? "0"}-{Secondes(demande.Fin) ?? "inf"}",
+                                "--force-keyframes-at-cuts"]);
+        }
+
+        if (!demande.AudioSeul && demande.SousTitres.Length > 0)
+        {
+            var langues = string.Join(',', demande.SousTitres.Split(',').Select(l => VariantesDeLangue.GetValueOrDefault(l, l)));
+            // Les sous-titres écrits par l'auteur d'abord, à défaut ceux de la reconnaissance vocale de YouTube.
+            // Intégrés, ils sont demandés par « --embed-subs » seul : avec « --write-subs » en plus, yt-dlp garde aussi
+            // les fichiers .vtt à côté de la vidéo (vu le 03/12/2026). Sinon ils arrivent à côté, en SRT.
+            arguments.AddRange(PorteDesSousTitres(demande.Format) ? ["--embed-subs"] : ["--write-subs", "--convert-subs", "srt"]);
+            arguments.AddRange(["--write-auto-subs", "--sub-langs", langues]);
+            // Des sous-titres refusés (YouTube les limite vite) ne doivent pas faire perdre la vidéo elle-même : sans
+            // cette option, yt-dlp abandonne tout. Une vraie erreur de téléchargement reste une erreur.
+            arguments.Add("--ignore-errors");
+        }
+
+        if (demande.AudioSeul && demande.Chapitres)
+        {
+            // Un fichier par chapitre, rangés dans un dossier au nom du fichier entier, numérotés dans l'ordre.
+            arguments.AddRange(["--split-chapters", "-o", "chapter:" + demande.PrefixeDeNom + NomDuSon + SuffixeDExtrait(demande) + "/%(section_number)02d - %(section_title)s.%(ext)s"]);
+        }
+
+        if (demande.SansPubs)
+        {
+            // SponsorBlock : la liste des passages vient de sponsor.ajay.app, qui ne reçoit que le début de l'empreinte
+            // de l'identifiant de la vidéo. En son, on retire aussi les passages non musicaux des clips.
+            var categories = "sponsor,selfpromo,interaction" + (demande.AudioSeul ? ",music_offtopic" : "");
+            arguments.AddRange(["--sponsorblock-remove", categories]);
+        }
+        return arguments;
+    }
+
+    private static string? Secondes(TimeSpan? temps) =>
+        temps?.TotalSeconds.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Lit un temps tapé à la main : « 90 » (secondes), « 1:30 », « 1:02:03 », virgule ou point pour les décimales.
+    /// Vide donne null sans erreur. Faux pour un texte illisible.
+    /// </summary>
+    public static bool LireTemps(string? texte, out TimeSpan? temps)
+    {
+        temps = null;
+        var t = (texte ?? "").Trim().Replace(',', '.');
+        if (t.Length == 0) return true;
+        var morceaux = t.Split(':');
+        if (morceaux.Length > 3) return false;
+        double total = 0;
+        for (var i = 0; i < morceaux.Length; i++)
+        {
+            if (!double.TryParse(morceaux[i], System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var valeur)
+                || valeur < 0 || (i > 0 && valeur >= 60) || (i < morceaux.Length - 1 && valeur != Math.Floor(valeur)))
+                return false;
+            total = total * 60 + valeur;
+        }
+        temps = TimeSpan.FromSeconds(total);
+        return true;
+    }
+
+    /// <summary>Le temps tel qu'on l'écrit dans un nom de fichier : « 1m30 », « 1h02m03 », « 45s ».</summary>
+    public static string TempsLisible(TimeSpan temps)
+    {
+        var s = (int)Math.Round(temps.TotalSeconds);
+        return s >= 3600 ? $"{s / 3600}h{s / 60 % 60:00}m{s % 60:00}" : s >= 60 ? $"{s / 60}m{s % 60:00}" : $"{s}s";
+    }
+
+    /// <summary>
+    /// Ce qui s'ajoute au nom d'un extrait, « (extrait 1m30-2m45) ». Sans cela, l'extrait porterait le nom de la
+    /// vidéo entière, et yt-dlp le croirait déjà téléchargé dès qu'elle est dans le dossier.
+    /// </summary>
+    public static string SuffixeDExtrait(Demande demande) => !demande.AUnExtrait ? "" :
+        $" (extrait {(demande.Debut is { } d ? TempsLisible(d) : "0s")}-{(demande.Fin is { } f ? TempsLisible(f) : "fin")})";
+
+    /// <summary>
+    /// Des mots tapés à la place d'une adresse, « daft punk one more time » : on les cherche sur YouTube. Faux s'il y a
+    /// une adresse dans le texte, ou rien à chercher.
+    /// </summary>
+    public static bool EstUneRecherche(string? texte, out string requete)
+    {
+        requete = string.Join(' ', (texte ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (requete.Length < 2 || AdressesValides(requete).Count > 0) return false;
+        // Un texte qui ressemble à une adresse ou à un chemin mal collé n'est pas une recherche.
+        if (requete.Contains("://") || requete.StartsWith("www.", StringComparison.OrdinalIgnoreCase) || requete.Contains(":\\")) return false;
+        return true;
+    }
+
+    /// <summary>L'adresse que yt-dlp comprend pour « le premier résultat de YouTube pour ces mots ».</summary>
+    public static string AdresseDeRecherche(string requete) => $"ytsearch1:{requete}";
+
+    /// <summary>
+    /// Après un découpage par chapitres : les morceaux obtenus, et le fichier entier retiré (il ferait doublon). Un son
+    /// sans chapitres reste tel quel, seul.
+    /// </summary>
+    public static List<string> RemplacerParLesChapitres(List<string> fichiers)
+    {
+        var resultat = new List<string>();
+        foreach (var fichier in fichiers)
+        {
+            var dossier = Path.Combine(Path.GetDirectoryName(fichier) ?? "", Path.GetFileNameWithoutExtension(fichier));
+            var morceaux = Directory.Exists(dossier)
+                ? Directory.GetFiles(dossier).Where(f => string.Equals(Path.GetExtension(f), Path.GetExtension(fichier), StringComparison.OrdinalIgnoreCase))
+                    .Order(StringComparer.OrdinalIgnoreCase).ToList()
+                : [];
+            if (morceaux.Count == 0)
+            {
+                resultat.Add(fichier);
+                continue;
+            }
+            try
+            {
+                File.Delete(fichier);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                // Le fichier entier reste à côté de ses morceaux, ce n'est pas grave.
+            }
+            resultat.AddRange(morceaux);
+        }
+        return resultat;
     }
 
     // Arrivée en MP4 d'un fichier qui ne l'est pas déjà. Les boîtes cousines du MP4 (MOV, M4V, FLV, TS) changent
@@ -381,9 +555,12 @@ internal static class YtDlp
     /// </summary>
     private static string ModeleDeNom(Demande demande)
     {
-        var nom = demande.AudioSeul ? "%(artist&{} - |)s%(track,title)s" : "%(title)s";
-        return demande.PrefixeDeNom + nom + ".%(ext)s";
+        var nom = demande.AudioSeul ? NomDuSon : "%(title)s";
+        // Le suffixe est écrit en clair dans le modèle, où le pour-cent annonce un champ : il n'en contient aucun.
+        return demande.PrefixeDeNom + nom + SuffixeDExtrait(demande) + ".%(ext)s";
     }
+
+    private const string NomDuSon = "%(artist&{} - |)s%(track,title)s";
 
     /// <summary>
     /// Le début du nom d'un fichier de playlist : le dossier de la playlist, puis le rang sur deux chiffres.

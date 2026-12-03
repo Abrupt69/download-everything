@@ -192,6 +192,17 @@ public partial class FenetrePrincipale : Window
         // L'interrupteur du niveau égalisé, noté à chaque téléchargement. Qui avait choisi l'ancien réglage
         // « Volume égalisé » de l'égaliseur, que l'interrupteur remplace, le retrouve allumé.
         ChoixNiveau.IsChecked = Reglages.Lire("niveau", egaliseurNote == YtDlp.AncienVolumeEgalise ? "oui" : "non") == "oui";
+        // Version 1.6 : sous-titres, pubs intégrées et chapitres sont retenus comme les autres réglages. L'extrait non :
+        // il vaut pour une vidéo précise, il est vidé une fois pris.
+        ChoixSousTitres.ItemsSource = YtDlp.SousTitres;
+        var sousTitresNotes = Reglages.Lire("sous-titres", "");
+        ChoixSousTitres.SelectedItem = YtDlp.SousTitres.FirstOrDefault(s => s.Valeur == sousTitresNotes) ?? YtDlp.SousTitres[0];
+        ChoixSousTitres.SelectionChanged += (_, _) => Reglages.Ecrire("sous-titres", (ChoixSousTitres.SelectedItem as Choix)?.Valeur ?? "");
+        ChoixSansPubs.IsChecked = Reglages.Lire("sans-pubs", "non") == "oui";
+        ChoixChapitres.IsChecked = Reglages.Lire("chapitres", "non") == "oui";
+#if !PORTABLE
+        LogoPlaque.Source = Logo.Charger("icone.ico", 24);
+#endif
         AdapterLesListes();
 
         Loaded += async (_, _) =>
@@ -384,8 +395,30 @@ public partial class FenetrePrincipale : Window
         }
         if (ChoixEgaliseur is not null) ChoixEgaliseur.IsEnabled = avecFfmpeg;
         if (LigneEgaliseur is not null) Derouler(LigneEgaliseur, audio);
+        // Les sous-titres et les pubs intégrées pour la vidéo, les chapitres pour le son. Tous demandent ffmpeg.
+        if (LigneSousTitres is not null) Derouler(LigneSousTitres, !audio);
+        if (ChoixSousTitres is not null) ChoixSousTitres.IsEnabled = avecFfmpeg;
+        if (ChoixSansPubs is not null) ChoixSansPubs.IsEnabled = avecFfmpeg;
+        if (ChoixChapitres is not null)
+        {
+            ChoixChapitres.Visibility = audio ? Visibility.Visible : Visibility.Collapsed;
+            ChoixChapitres.IsEnabled = avecFfmpeg;
+        }
+        if (ChampDebut is not null) ChampDebut.IsEnabled = avecFfmpeg;
+        if (ChampFin is not null) ChampFin.IsEnabled = avecFfmpeg;
         AdapterLeNiveau();
     }
+
+    // Les réglages de la 1.6, lus au clic sur Télécharger et gardés pour tout le travail.
+    private string _sousTitres = "";
+    private bool _sansPubs, _chapitres;
+
+    /// <summary>
+    /// Une demande de liste (playlist, plusieurs liens) avec les sous-titres et le retrait des pubs. L'extrait et les
+    /// chapitres sont réservés au lien seul : un extrait vaut pour une vidéo précise, et le découpage par chapitres
+    /// remplace le fichier par un dossier, ce que la file de la liste ne sait pas suivre.
+    /// </summary>
+    private Demande AvecLesOptions(Demande demande) => demande with { SousTitres = _sousTitres, SansPubs = _sansPubs };
 
     // Le niveau égalisé, tel que choisi au clic sur Télécharger et gardé pour tout le travail, avec le format des morceaux.
     private bool _niveau;
@@ -892,16 +925,42 @@ public partial class FenetrePrincipale : Window
     {
         if (_occupe) return;
         var adresses = YtDlp.AdressesValides(ChampAdresse.Text);
+        // Des mots au lieu d'une adresse : le premier résultat de YouTube pour ces mots (version 1.6).
+        var requete = "";
+        var recherche = adresses.Count == 0 && YtDlp.EstUneRecherche(ChampAdresse.Text, out requete);
+        if (recherche) adresses = [YtDlp.AdresseDeRecherche(requete)];
         if (adresses.Count == 0)
         {
             ViderLaZoneDEtat();
-            Etat("Collez d'abord l'adresse complète de la vidéo. Elle commence par https://", Ton.Erreur, annoncer: true);
+            Etat("Collez d'abord l'adresse de la vidéo, ou tapez ce que vous cherchez.", Ton.Erreur, annoncer: true);
             ChampAdresse.Focus();
             return;
         }
         var adresse = adresses[0];
-        // Pour l'historique : chaque fichier reçu y est noté avec l'adresse qui l'a amené.
-        _sourceDuTravail = adresse;
+        // Pour l'historique : chaque fichier reçu y est noté avec l'adresse qui l'a amené. Pour une recherche, les
+        // mots eux-mêmes, que « Relancer » cherchera de nouveau.
+        _sourceDuTravail = recherche ? requete : adresse;
+
+        // L'extrait, lu avant tout travail : un temps mal tapé se corrige tout de suite.
+        if (!YtDlp.LireTemps(ChampDebut.Text, out var debut) || !YtDlp.LireTemps(ChampFin.Text, out var fin))
+        {
+            ViderLaZoneDEtat();
+            Etat("Extrait : temps illisible. Écrivez par exemple 1:30, ou 90 pour 90 secondes.", Ton.Erreur, annoncer: true);
+            (YtDlp.LireTemps(ChampDebut.Text, out _) ? ChampFin : ChampDebut).Focus();
+            return;
+        }
+        if (debut is not null && fin is not null && fin <= debut)
+        {
+            ViderLaZoneDEtat();
+            Etat("Extrait : la fin doit venir après le début.", Ton.Erreur, annoncer: true);
+            ChampFin.Focus();
+            return;
+        }
+        if (!ChampDebut.IsEnabled)
+        {
+            debut = null;
+            fin = null;
+        }
 
         var dossier = _dossier;
         try
@@ -941,6 +1000,13 @@ public partial class FenetrePrincipale : Window
             _formatDuNiveau = (ChoixFormat.SelectedItem as Choix)?.Valeur ?? "";
             _niveau = _audio && ChoixNiveau.IsEnabled && ChoixNiveau.IsChecked == true;
             Reglages.Ecrire("niveau", ChoixNiveau.IsChecked == true ? "oui" : "non");
+            // Les réglages de la 1.6. Les sous-titres et les pubs intégrées ne concernent que la vidéo, les chapitres le son.
+            _sousTitres = !_audio && ChoixSousTitres.IsEnabled ? (ChoixSousTitres.SelectedItem as Choix)?.Valeur ?? "" : "";
+            _sansPubs = !_audio && ChoixSansPubs.IsEnabled && ChoixSansPubs.IsChecked == true;
+            _chapitres = _audio && ChoixChapitres.IsEnabled && ChoixChapitres.IsChecked == true;
+            Reglages.Ecrire("sans-pubs", ChoixSansPubs.IsChecked == true ? "oui" : "non");
+            Reglages.Ecrire("chapitres", ChoixChapitres.IsChecked == true ? "oui" : "non");
+            var extrait = debut is not null || fin is not null;
 
             // Les torrents ont leur propre vue et leur propre outil. Ils y partent tout de suite, et la vue de
             // téléchargement reste libre : un torrent dure, on ne bloque pas le reste en l'attendant.
@@ -962,6 +1028,7 @@ public partial class FenetrePrincipale : Window
             // Plusieurs liens collés ensemble forment une file, menée de front.
             if (adresses.Count > 1)
             {
+                if (extrait) Ecrire("L'extrait ne vaut que pour un lien seul : ces liens sont pris en entier.");
                 await TelechargerPlusieursAsync(executable, adresses, dossier);
                 return;
             }
@@ -975,19 +1042,20 @@ public partial class FenetrePrincipale : Window
                                    + "Les liens Spotify, Deezer, Apple Music, YouTube Music, SoundCloud et Bandcamp marchent.", Ton.Erreur);
                 return;
             }
-            if (LiensDeMusique.Plateforme(adresse) is not null)
+            if (!recherche && LiensDeMusique.Plateforme(adresse) is not null)
             {
+                if (extrait) Ecrire("L'extrait ne vaut pas pour une liste de morceaux : ils sont pris en entier.");
                 await TelechargerDepuisSpotifyAsync(executable, adresse, dossier);
                 return;
             }
 
             Ecrire("");
-            Ecrire($"Téléchargement de {adresse}");
+            Ecrire(recherche ? $"Recherche de « {requete} » sur YouTube" : $"Téléchargement de {adresse}");
 
             // Un document ou une archive, reconnus à la fin de l'adresse (.pdf, .zip…), n'ont rien à faire dans
             // yt-dlp : mesuré le 22/11/2026, il les prend pour une vidéo, échoue à les convertir et laisse un
             // fichier parasite. Ils sont rapatriés tels quels, directement.
-            if (FichierDirect.EstUnDocument(adresse))
+            if (!recherche && FichierDirect.EstUnDocument(adresse))
             {
                 Etat("Lecture de l'adresse…", annoncer: true);
                 if (!await EssayerLeFichierDirectAsync(adresse, dossier))
@@ -1000,7 +1068,8 @@ public partial class FenetrePrincipale : Window
             var qualite = (ChoixQualite.SelectedItem as Choix)?.Valeur ?? "";
 
             // Case playlist cochée : l'application lit le sommaire, puis mène elle-même la liste, plusieurs vidéos à la fois.
-            if (ChoixPlaylist.IsChecked == true)
+            // Pas pour une recherche, dont yt-dlp présente le résultat comme une « playlist » d'une seule vidéo.
+            if (!recherche && ChoixPlaylist.IsChecked == true)
             {
                 Etat("Lecture de la playlist…", annoncer: true);
                 BarreProgression.IsIndeterminate = true;
@@ -1016,6 +1085,7 @@ public partial class FenetrePrincipale : Window
                 if (videos.Count > 0 && nomDeListe.Length > 0)
                 {
                     Ecrire($"Playlist « {nomDeListe} », {videos.Count} {(videos.Count > 1 ? "vidéos" : "vidéo")}.");
+                    if (extrait) Ecrire("L'extrait ne vaut que pour une vidéo seule : celles de la playlist sont prises en entier.");
                     var travaux = new List<Travail>();
                     for (var i = 0; i < videos.Count; i++)
                     {
@@ -1024,7 +1094,7 @@ public partial class FenetrePrincipale : Window
                         if (titre.Length > 0) element.Titre = titre;
                         _elements.Add(element);
                         // Chaque vidéo est demandée seule, dans le dossier de la playlist et précédée de son rang.
-                        var uneVideo = new Demande(video, audioSeul, format, qualite, dossier, YtDlp.PrefixeDeListe(nomDeListe, i + 1), _qualiteDuSon, _egaliseur);
+                        var uneVideo = AvecLesOptions(new Demande(video, audioSeul, format, qualite, dossier, YtDlp.PrefixeDeListe(nomDeListe, i + 1), _qualiteDuSon, _egaliseur));
                         travaux.Add(new Travail(element, "erreur", suivi => YtDlp.ArgumentsTelechargement(uneVideo, _complements, suivi)) { Source = video });
                     }
                     var (recus, echecs) = await MenerLaListeAsync(executable, travaux);
@@ -1034,21 +1104,32 @@ public partial class FenetrePrincipale : Window
                 // Ce n'était pas une playlist. La vidéo seule suit le chemin habituel, sans sous-dossier.
             }
 
-            var demande = new Demande(adresse, audioSeul, format, qualite, dossier, PrefixeDeNom: "", QualiteDuSon: _qualiteDuSon, Egaliseur: _egaliseur);
+            // Un lien seul prend tous les réglages, l'extrait et les chapitres compris.
+            var demande = AvecLesOptions(new Demande(adresse, audioSeul, format, qualite, dossier, PrefixeDeNom: "", QualiteDuSon: _qualiteDuSon, Egaliseur: _egaliseur))
+                with { Debut = debut, Fin = fin, Chapitres = _chapitres };
 
             YtDlp.EffacerLaTrace();
             Mesures.Visibility = Visibility.Visible;
             // Un clic sur Annuler pendant la lecture de la playlist est honoré ici, avant de lancer le transfert.
             var code = _annulationDemandee
                 ? -1
-                : await LancerAsync(executable, YtDlp.ArgumentsTelechargement(demande, _complements), "Recherche de la vidéo…");
+                : await LancerAsync(executable, YtDlp.ArgumentsTelechargement(demande, _complements),
+                                    recherche ? $"Recherche de « {requete} »…" : "Recherche de la vidéo…");
             var fichiers = _annulationDemandee ? [] : YtDlp.LireLaTrace();
+            // Découpé par chapitres : les morceaux prennent la place du fichier entier.
+            if (demande.Chapitres && fichiers.Count > 0) fichiers = YtDlp.RemplacerParLesChapitres(fichiers);
+            // L'extrait a servi : il est vidé, pour que le téléchargement suivant ne soit pas coupé sans qu'on y pense.
+            if (demande.AUnExtrait && fichiers.Count > 0)
+            {
+                ChampDebut.Text = "";
+                ChampFin.Text = "";
+            }
 
             // yt-dlp n'a rien pris : une erreur, ou une image ou un document qu'il a écartés. Avant de conclure, la
             // cascade continue. D'abord gallery-dl, pour les adresses qui portent des images (en mode Audio il n'a
             // rien à offrir, et un PDF ou une archive ne le concernent pas). Puis, en dernier, le fichier tel quel.
             var imagesEssayees = false;
-            if (!_annulationDemandee && fichiers.Count == 0 && (code != 0 || _imageEcartee) && _refusDeYoutube == 0 && GalleryDl.PeutAider(adresse))
+            if (!recherche && !_annulationDemandee && fichiers.Count == 0 && (code != 0 || _imageEcartee) && _refusDeYoutube == 0 && GalleryDl.PeutAider(adresse))
             {
                 if (!audioSeul && !FichierDirect.EstUnDocument(adresse) && GalleryDl.Trouver() is { } galerie)
                 {
@@ -2916,7 +2997,7 @@ public partial class FenetrePrincipale : Window
                     });
                     continue;
                 }
-                var demande = new Demande(adresse, audioSeul, format, qualite, dossier, PrefixeDeNom: "", QualiteDuSon: _qualiteDuSon, Egaliseur: _egaliseur);
+                var demande = AvecLesOptions(new Demande(adresse, audioSeul, format, qualite, dossier, PrefixeDeNom: "", QualiteDuSon: _qualiteDuSon, Egaliseur: _egaliseur));
                 travaux.Add(new Travail(element, "erreur", suivi => YtDlp.ArgumentsTelechargement(demande, _complements, suivi))
                 {
                     Source = adresse,

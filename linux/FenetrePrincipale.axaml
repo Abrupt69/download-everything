@@ -284,7 +284,7 @@
                         <Button x:Name="BoutonAnnuler" Grid.Column="4" Classes="texte" Padding="14,0" Margin="4,0,-12,0"
                                 Content="_Annuler" IsCancel="True" IsVisible="False" Click="Annuler"/>
                         <TextBox x:Name="ChampAdresse" Grid.Column="2" VerticalAlignment="Center"
-                                 PlaceholderText="Adresses à coller ici (vidéo, playlist, Spotify, image, torrent)"
+                                 PlaceholderText="Adresses à coller ici (vidéo, playlist, Spotify, image, torrent), ou des mots à chercher"
                                  AutomationProperties.Name="Adresse de la vidéo">
                             <TextBox.InnerRightContent>
                                 <Button x:Name="BoutonColler" Classes="texte" Height="32" Padding="16,0" Margin="0,0,1,0"
@@ -322,6 +322,34 @@
                                 <!-- L'interrupteur du niveau égalisé. Il ne touche pas au timbre, il s'ajoute donc à l'égaliseur au lieu d'en être un réglage. -->
                                 <CheckBox x:Name="ChoixNiveau" Grid.Column="4" Grid.ColumnSpan="2" VerticalAlignment="Center" Content="Niveau égalisé pour les sets"
                                           ToolTip.Tip="Ramène chaque morceau vers −9 LUFS, le niveau des morceaux de club, pour les enchaîner sans retoucher le gain. Le son n'est pas réencodé et sa dynamique ne change pas. Un morceau trop calme pour être monté sans saturer est laissé tel quel. Avec MP3, FLAC, WAV, AIFF ou ALAC."/>
+                            </Grid>
+                        </Border>
+
+                        <!-- SOUS-TITRES. Propre à la vue vidéo, avec à droite le retrait des passages sponsorisés (version 1.6). -->
+                        <Border x:Name="LigneSousTitres" Classes="ligneDeGroupe" IsVisible="False">
+                            <Grid ColumnDefinitions="112,16,*,24,84,*">
+                                <TextBlock Classes="etiquette" Text="SOUS-TITRES"/>
+                                <ComboBox x:Name="ChoixSousTitres" Grid.Column="2" AutomationProperties.Name="Sous-titres"
+                                          ToolTip.Tip="Ceux écrits par l'auteur de la vidéo, à défaut ceux de la reconnaissance vocale de YouTube. Dans le fichier en MP4, MKV, MOV et WebM, à côté en SRT sinon."/>
+                                <CheckBox x:Name="ChoixSansPubs" Grid.Column="4" Grid.ColumnSpan="2" VerticalAlignment="Center" Content="Sans les pubs intégrées"
+                                          ToolTip.Tip="Retire les passages sponsorisés, les autopromotions et les « abonnez-vous » que la communauté SponsorBlock a repérés."/>
+                            </Grid>
+                        </Border>
+
+                        <!-- EXTRAIT. Dans les deux vues. À droite, en audio, le découpage par chapitres. -->
+                        <Border x:Name="LigneExtrait" Classes="ligneDeGroupe">
+                            <Grid ColumnDefinitions="112,16,*,24,84,*">
+                                <TextBlock Classes="etiquette" Text="EXTRAIT"/>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="de" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                    <TextBox x:Name="ChampDebut" Width="84" MaxLength="12" AutomationProperties.Name="Début de l'extrait"
+                                             ToolTip.Tip="Début de l'extrait : 1:30, ou 90 en secondes. Vide : depuis le début."/>
+                                    <TextBlock Text="à" VerticalAlignment="Center" Margin="10,0,8,0"/>
+                                    <TextBox x:Name="ChampFin" Width="84" MaxLength="12" AutomationProperties.Name="Fin de l'extrait"
+                                             ToolTip.Tip="Fin de l'extrait : 2:45, ou 165 en secondes. Vide : jusqu'à la fin."/>
+                                </StackPanel>
+                                <CheckBox x:Name="ChoixChapitres" Grid.Column="4" Grid.ColumnSpan="2" VerticalAlignment="Center" Content="Un fichier par chapitre"
+                                          ToolTip.Tip="Pour un album ou un set mis en ligne d'un seul tenant : un morceau par chapitre, numérotés dans un dossier à son nom."/>
                             </Grid>
                         </Border>
                     </StackPanel>
