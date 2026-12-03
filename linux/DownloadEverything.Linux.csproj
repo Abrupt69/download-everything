@@ -11,7 +11,7 @@
     <AssemblyName>download-everything</AssemblyName>
     <RootNamespace>YtDlpInterface</RootNamespace>
     <Product>Download Everything</Product>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <DefineConstants>$(DefineConstants);PORTABLE</DefineConstants>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
     <!-- Les textes sont en français, aucune autre langue n'est embarquée. -->
@@ -30,6 +30,7 @@
   <!-- Le moteur, commun aux deux versions. Une seule source : une correction profite aux deux. -->
   <ItemGroup>
     <Compile Include="..\YtDlp.cs" Link="Moteur\YtDlp.cs" />
+    <Compile Include="..\CompteYoutube.cs" Link="Moteur\CompteYoutube.cs" />
     <Compile Include="..\SpotDl.cs" Link="Moteur\SpotDl.cs" />
     <Compile Include="..\PageSpotify.cs" Link="Moteur\PageSpotify.cs" />
     <Compile Include="..\CompteSpotify.cs" Link="Moteur\CompteSpotify.cs" />

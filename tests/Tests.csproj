@@ -14,6 +14,7 @@
 
   <ItemGroup>
     <Compile Include="..\YtDlp.cs" Link="Moteur\YtDlp.cs" />
+    <Compile Include="..\CompteYoutube.cs" Link="Moteur\CompteYoutube.cs" />
     <Compile Include="..\Aria2.cs" Link="Moteur\Aria2.cs" />
     <Compile Include="..\SpotDl.cs" Link="Moteur\SpotDl.cs" />
     <Compile Include="..\ChargeEmbarquee.cs" Link="Moteur\ChargeEmbarquee.cs" />

@@ -8,7 +8,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>YtDlpInterface</RootNamespace>
     <AssemblyName>DownloadEverything</AssemblyName>
-    <Version>1.6.0</Version>
+    <Version>1.7.0</Version>
     <Product>Download Everything</Product>
     <AssemblyTitle>Download Everything</AssemblyTitle>
     <Description>Interface graphique pour yt-dlp, avec ffmpeg et Deno embarqués</Description>
@@ -29,6 +29,8 @@
     <DebugType>none</DebugType>
     <!-- Seuls les messages système en français sont gardés, les autres langues alourdissent l'exécutable. -->
     <SatelliteResourceLanguages>fr</SatelliteResourceLanguages>
+    <!-- La documentation des paquets (WebView2) ne part pas à côté de l'exe. -->
+    <PublishReferencesDocumentationFiles>false</PublishReferencesDocumentationFiles>
   </PropertyGroup>
 
   <ItemGroup>
@@ -55,6 +57,12 @@
     <None Remove="tests\**" />
     <EmbeddedResource Remove="tests\**" />
     <Page Remove="tests\**" />
+  </ItemGroup>
+
+  <!-- La fenêtre de connexion à YouTube, pour les vidéos réservées aux adultes (version 1.7). WebView2 est le moteur
+       d'Edge, déjà présent sur Windows 10 et 11 : le paquet n'ajoute que la liaison vers lui. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4370.26" />
   </ItemGroup>
 
 </Project>

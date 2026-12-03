@@ -31,6 +31,10 @@ gallery-dl est distribué ici sous la licence publique générale GNU, version 2
 
 FFmpeg est distribué ici sous la licence publique générale GNU, version 3. Le texte de cette licence est déposé avec lui (`LICENCE-ffmpeg.txt`). Les fichiers binaires viennent, sans modification, de la version « latest » du dépôt yt-dlp/FFmpeg-Builds, qui publie aussi les scripts de construction. Le code source correspondant est celui de FFmpeg, disponible sur https://ffmpeg.org/download.html et https://github.com/FFmpeg/FFmpeg.
 
+## WebView2 (version Windows)
+
+La fenêtre de connexion à YouTube (version 1.7) affiche la page de Google avec WebView2, le moteur d'Edge déjà présent sur Windows 10 et 11. L'exécutable n'embarque que la liaison vers ce moteur, le paquet Microsoft.Web.WebView2 (Copyright (C) Microsoft Corporation, licence de type BSD à trois clauses, texte dans le paquet NuGet). Le moteur lui-même n'est pas dans l'exécutable.
+
 ## Version Linux
 
 Le paquet `.deb` ne transporte aucun de ces programmes. ffmpeg et aria2 sont installés par le système, comme dépendances du paquet. yt-dlp, Deno et gallery-dl sont téléchargés par l'application à sa première ouverture, depuis les mêmes dépôts officiels, avec le même contrôle d'empreinte. Le paquet contient en revanche l'environnement .NET et la bibliothèque d'interface Avalonia, tous deux sous licence MIT, ainsi que SkiaSharp et HarfBuzzSharp (licence MIT) dont Avalonia a besoin pour dessiner.

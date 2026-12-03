@@ -88,6 +88,9 @@ public partial class FenetrePrincipale : Window
     private bool _annulationDemandee;
     private bool _dejaPresent;                  // yt-dlp a trouvé le fichier déjà dans le dossier et ne l'a pas repris
     private bool _imageEcartee;                 // yt-dlp a trouvé une image et l'a laissée, c'est à gallery-dl de la prendre
+    private bool _limiteDAge;                   // YouTube a refusé la vidéo seule pour son âge (version 1.7)
+    private int _limitesDAge;                   // les vidéos d'une liste restées refusées pour leur âge
+    private bool _proposerLaConnexion;          // à la fin du travail, la fenêtre de connexion à YouTube s'ouvre
     private CancellationTokenSource? _arretMiseAJour;
     private string _dossier = "";
     private string? _dernierFichier;
@@ -1115,6 +1118,16 @@ public partial class FenetrePrincipale : Window
                 ? -1
                 : await LancerAsync(executable, YtDlp.ArgumentsTelechargement(demande, _complements),
                                     recherche ? $"Recherche de « {requete} »…" : "Recherche de la vidéo…");
+            // Réservée aux adultes : avec le compte YouTube connecté, un second essai (version 1.7). Sans lui, la fenêtre
+            // de connexion s'ouvre à la fin, et le téléchargement repart une fois connecté.
+            if (_limiteDAge && !_annulationDemandee && CompteYoutube.EstConnecte && YtDlp.LireLaTrace().Count == 0)
+            {
+                Ecrire("Vidéo réservée aux adultes : nouvel essai avec le compte YouTube.");
+                _limiteDAge = false;
+                YtDlp.EffacerLaTrace();
+                code = await LancerAsync(executable, CompteYoutube.AvecLeCompte(YtDlp.ArgumentsTelechargement(demande, _complements)),
+                                         "Nouvel essai avec le compte YouTube…");
+            }
             var fichiers = _annulationDemandee ? [] : YtDlp.LireLaTrace();
             // Découpé par chapitres : les morceaux prennent la place du fichier entier.
             if (demande.Chapitres && fichiers.Count > 0) fichiers = YtDlp.RemplacerParLesChapitres(fichiers);
@@ -1129,7 +1142,7 @@ public partial class FenetrePrincipale : Window
             // cascade continue. D'abord gallery-dl, pour les adresses qui portent des images (en mode Audio il n'a
             // rien à offrir, et un PDF ou une archive ne le concernent pas). Puis, en dernier, le fichier tel quel.
             var imagesEssayees = false;
-            if (!recherche && !_annulationDemandee && fichiers.Count == 0 && (code != 0 || _imageEcartee) && _refusDeYoutube == 0 && GalleryDl.PeutAider(adresse))
+            if (!recherche && !_annulationDemandee && fichiers.Count == 0 && (code != 0 || _imageEcartee) && _refusDeYoutube == 0 && !_limiteDAge && GalleryDl.PeutAider(adresse))
             {
                 if (!audioSeul && !FichierDirect.EstUnDocument(adresse) && GalleryDl.Trouver() is { } galerie)
                 {
@@ -1201,6 +1214,12 @@ public partial class FenetrePrincipale : Window
                     Terminer("BLOQUÉ", MessageDuBlocage, Ton.Erreur);
                     return;
                 }
+                if (_limiteDAge)
+                {
+                    _proposerLaConnexion = true;
+                    Terminer("+18", MessageDeLaLimiteDAge(1), Ton.Erreur);
+                    return;
+                }
                 Terminer("ERREUR", imagesEssayees
                     ? "Ni yt-dlp (vidéo et son) ni gallery-dl (images) n'ont pu lire cette adresse, et elle ne mène pas à un simple fichier. Le détail est dans le journal. "
                       + "Si le site a changé, essayez le bouton Tout mettre à jour."
@@ -1208,6 +1227,9 @@ public partial class FenetrePrincipale : Window
                       + "Si le site a changé, essayez le bouton Tout mettre à jour.", Ton.Erreur);
             }
         });
+#if !PORTABLE
+        await ProposerLaConnexionAYoutubeAsync();
+#endif
     }
 
     /// <summary>
@@ -1513,6 +1535,9 @@ public partial class FenetrePrincipale : Window
         /// <summary>Les refus qui tiennent à ce travail lui-même : d'autres sont passés entre-temps, sans blocage de la connexion.</summary>
         public int RefusIsoles;
 
+        /// <summary>Vrai quand YouTube a refusé la vidéo pour son âge pendant la tentative en cours : elle demande un compte majeur.</summary>
+        public bool LimiteDAge;
+
         /// <summary>Le nombre de réussites de la liste au moment du refus précédent de ce travail, pour savoir si d'autres sont passés depuis.</summary>
         public int ReussitesAuDernierRefus = -1;
 
@@ -1771,10 +1796,23 @@ public partial class FenetrePrincipale : Window
                     YtDlp.EffacerLaTrace(suivi);
                     travail.DejaLa = false;
                     travail.TitreTrouve = "";
+                    travail.LimiteDAge = false;
                     await LancerUnTravailAsync(executable, tentative(suivi), travail, Montrer);
                     if (YtDlp.LireLaTrace(suivi) is { Count: > 0 } obtenus)
                     {
                         fichier = obtenus[^1];
+                        break;
+                    }
+                    // Réservée aux adultes : avec le compte YouTube connecté, un second essai. Sans lui, la fin de la
+                    // liste propose de se connecter. Les autres tentatives (d'autres recherches) seraient refusées pareil.
+                    if (travail.LimiteDAge)
+                    {
+                        if (!CompteYoutube.EstConnecte || _annulationDemandee) break;
+                        Ecrire("Vidéo réservée aux adultes : nouvel essai avec le compte YouTube.", travail.Element.Numero);
+                        YtDlp.EffacerLaTrace(suivi);
+                        travail.LimiteDAge = false;
+                        await LancerUnTravailAsync(executable, CompteYoutube.AvecLeCompte(tentative(suivi)), travail, Montrer);
+                        if (YtDlp.LireLaTrace(suivi) is { Count: > 0 } avecLeCompte) fichier = avecLeCompte[^1];
                         break;
                     }
                     // Refusé par YouTube : la tentative suivante le serait aussi, inutile d'envoyer une demande de plus.
@@ -1884,6 +1922,15 @@ public partial class FenetrePrincipale : Window
                         // Après une pause, le refus du seul éclaireur suffit à dire que le blocage dure. Sinon il en faut plusieurs de suite.
                         if (etaitLEclaireur || refusDeSuite >= Math.Min(RefusAvantPause, travaux.Count)) MettreEnPause();
                     }
+                }
+                else if (travail.LimiteDAge)
+                {
+                    // Pas introuvable : YouTube la garde pour un compte majeur. La fin de la liste propose la connexion.
+                    travail.Element.Etat = "+18";
+                    _limitesDAge++;
+                    echecs++;
+                    faits++;
+                    Ecrire($"ERROR: {travail.Element.Titre} est réservé aux adultes, YouTube veut un compte connecté.", travail.Element.Numero);
                 }
                 else
                 {
@@ -2038,6 +2085,7 @@ public partial class FenetrePrincipale : Window
             travail.Refuse = true;
             _refusDeYoutube++;
         }
+        if (CompteYoutube.EstUneLimiteDAge(ligne)) travail.LimiteDAge = true;
         if (ligne.EndsWith("has already been downloaded", StringComparison.Ordinal)) travail.DejaLa = true;
         else if (EtapesDeFfmpeg.Any(etape => ligne.StartsWith(etape, StringComparison.Ordinal))) travail.Element.Etat = "assemblage";
 
@@ -2111,7 +2159,11 @@ public partial class FenetrePrincipale : Window
                       ? $"{_aVerifier.Count} morceaux sont à vérifier, la vidéo retenue ne porte pas leur titre. "
                       : "1 morceau est à vérifier, la vidéo retenue ne porte pas son titre. ")
                   + $"Marqués dans la liste et notés dans « {FichierDesDoutes} ».";
-            if (echecs > 0)
+            if (_limitesDAge > 0)
+                Terminer("TERMINÉ", $"{fichiers.Count} {(fichiers.Count > 1 ? "reçus" : "reçu")}, {echecs} en échec. "
+                                    + MessageDeLaLimiteDAge(_limitesDAge) + " " + doutes,
+                    Ton.Erreur, motEnVert: true);
+            else if (echecs > 0)
                 Terminer("TERMINÉ", $"{fichiers.Count} {(fichiers.Count > 1 ? "reçus" : "reçu")}, {echecs} en échec. "
                                     + $"Le bouton Reprendre {(echecs > 1 ? "les" : "le")} retente, le détail est dans la liste et dans le journal. " + doutes,
                     Ton.Erreur, motEnVert: true);
@@ -2126,10 +2178,31 @@ public partial class FenetrePrincipale : Window
             BarreProgression.Visibility = Visibility.Collapsed;
             Mesures.Visibility = Visibility.Collapsed;
             BasculeJournal.IsChecked = true;
-            Terminer("ERREUR", "Rien n'a pu être téléchargé, le détail est dans le journal.", Ton.Erreur);
+            if (_limitesDAge > 0 && _limitesDAge == echecs) Terminer("+18", MessageDeLaLimiteDAge(_limitesDAge), Ton.Erreur);
+            else Terminer("ERREUR", "Rien n'a pu être téléchargé, le détail est dans le journal."
+                                    + (_limitesDAge > 0 ? " " + MessageDeLaLimiteDAge(_limitesDAge) : ""), Ton.Erreur);
         }
+        // Des vidéos refusées pour leur âge, et une liste qui n'a pas été arrêtée : la connexion est proposée à la fin.
+        _proposerLaConnexion = _limitesDAge > 0 && !_annulationDemandee && !_youtubeBloque;
         ProposerLaReprise();
         NoterLesTitresAVerifier();
+    }
+
+    /// <summary>
+    /// Ce qu'on dit d'une ou de plusieurs vidéos réservées aux adultes. Sans compte, YouTube ne les donne pas ; avec un
+    /// compte qui les voit refusées quand même, c'est que YouTube ne le tient pas pour majeur, ou que la session a expiré.
+    /// </summary>
+    private static string MessageDeLaLimiteDAge(int nombre)
+    {
+        var sujet = nombre > 1 ? $"{nombre} vidéos sont réservées aux adultes" : "Cette vidéo est réservée aux adultes";
+        var les = nombre > 1 ? "les" : "la";
+#if PORTABLE
+        return $"{sujet} : YouTube ne {les} donne qu'à un compte connecté et majeur. Connectez-vous à YouTube dans Firefox, puis relancez.";
+#else
+        return CompteYoutube.EstConnecte
+            ? $"{sujet}, et YouTube {les} refuse même au compte connecté : il doit être celui d'un adulte, à l'âge vérifié par YouTube, ou la connexion a expiré. Reconnectez-vous dans la fenêtre qui s'ouvre."
+            : $"{sujet} : YouTube ne {les} donne qu'à un compte connecté et majeur. Connectez-vous dans la fenêtre qui s'ouvre, le téléchargement repartira tout seul.";
+#endif
     }
 
     // ───────────────────────────── Morceaux à vérifier ─────────────────────────────
@@ -2263,6 +2336,9 @@ public partial class FenetrePrincipale : Window
             var (fichiers, echecs) = await MenerLaListeAsync(executable, travaux);
             ConclureLaListe(fichiers, echecs);
         });
+#if !PORTABLE
+        await ProposerLaConnexionAYoutubeAsync();
+#endif
     }
 
     // ───────────────────────────── Images, par gallery-dl ─────────────────────────────
@@ -3419,6 +3495,7 @@ public partial class FenetrePrincipale : Window
             // Pour un lien Spotify, une erreur sur un résultat de recherche n'est pas l'échec du morceau, un autre résultat peut convenir.
             if (!_listeMaitrisee) MarquerLElementCourant("erreur");
             if (EstUnRefusDeYoutube(ligne)) _refusDeYoutube++;
+            if (CompteYoutube.EstUneLimiteDAge(ligne)) _limiteDAge = true;
         }
         else if (ligne.Contains(YtDlp.MarqueDImageEcartee, StringComparison.Ordinal))
         {
@@ -3634,6 +3711,9 @@ public partial class FenetrePrincipale : Window
         _youtubeBloque = false;
         _dejaPresent = false;
         _imageEcartee = false;
+        _limiteDAge = false;
+        _limitesDAge = 0;
+        _proposerLaConnexion = false;
         _listeMaitrisee = false;
         foreach (var mesure in new[] { MesureDebit, MesureRecu, MesureReste, MesureEcoule, MesureLiaison, MesureFormat })
             mesure.Text = "—";

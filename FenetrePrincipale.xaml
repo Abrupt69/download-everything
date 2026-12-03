@@ -998,9 +998,15 @@
                 </Grid>
             </Border>
 
-            <!-- Puis l'accès au compte Spotify et au journal, qui n'ont de sens que pour un téléchargement. -->
+            <!-- Puis l'accès aux comptes et au journal, qui n'ont de sens que pour un téléchargement. Le compte YouTube
+                 (version 1.7) ne sert qu'aux vidéos réservées aux adultes ; sa fenêtre s'ouvre aussi d'elle-même quand
+                 une vidéo est refusée pour son âge. -->
             <Border x:Name="PiedDesBascules" BorderBrush="{StaticResource Filet}" BorderThickness="0,1,0,0" Padding="0,4,0,0">
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <Button x:Name="BoutonCompteYoutube" Style="{StaticResource BoutonTexte}" Height="32"
+                            Foreground="{StaticResource TexteDoux}" Content="Compte _YouTube"
+                            Loaded="MontrerLeCompteYoutube" Click="OuvrirLeCompteYoutube"
+                            ToolTip="Pour les vidéos réservées aux adultes : YouTube ne les donne qu'à un compte connecté et majeur"/>
                     <ToggleButton x:Name="BasculeCle" Style="{StaticResource BoutonTexte}" Height="32"
                                   Foreground="{StaticResource TexteDoux}" Content="Compte _Spotify"
                                   Checked="BasculerLaCle" Unchecked="BasculerLaCle"/>
